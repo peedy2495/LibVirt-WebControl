@@ -49,7 +49,10 @@ export function createServer(config, libvirt) {
         filename = path.resolve(root, '.' + decodeURIComponent(url.pathname));
         if (!filename.startsWith(path.join(root, 'vendor/spice-html5/src/'))) return json(res, 403, { error: 'Ungültiger Pfad.' });
       } else {
-        const files = { '/': 'index.html', '/app.js': 'app.js', '/screen-fit.js': 'screen-fit.js', '/style.css': 'style.css' };
+        const files = {
+          '/': 'index.html', '/app.js': 'app.js', '/screen-fit.js': 'screen-fit.js', '/style.css': 'style.css',
+          '/api': 'api.html', '/api/': 'api.html', '/api.js': 'api.js', '/api.css': 'api.css',
+        };
         if (!files[url.pathname]) return json(res, 404, { error: 'Nicht gefunden.' });
         filename = path.join(root, 'public', files[url.pathname]);
       }

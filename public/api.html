@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>API · LibVirt WebControl</title>
+  <link rel="stylesheet" href="/api.css">
+  <script type="module" src="/api.js"></script>
+</head>
+<body>
+  <header><a href="/">LibVirt WebControl</a><span>API & Playground</span></header>
+  <main>
+    <h1>API ausprobieren</h1>
+    <p>VMs abfragen, Aktionen auslösen und Antworten direkt ansehen. Alle Adressen beziehen sich auf diesen lokalen Dienst.</p>
+    <p class="notice">Anfragen werden tatsächlich ausgeführt. Herunterfahren und Neustarten betreffen den Gast; hartes Ausschalten und Zurücksetzen können ungespeicherte Daten verlieren.</p>
+    <div class="workspace">
+      <section aria-labelledby="request-title">
+        <h2 id="request-title">Anfrage</h2>
+        <form id="request-form">
+          <label for="endpoint">Endpunkt</label>
+          <select id="endpoint">
+            <option value="vms">GET /api/vms — VMs auflisten</option>
+            <option value="vm">GET /api/vm — VM-Details</option>
+            <option value="console">GET /api/console — Konsolenzugang prüfen</option>
+            <option value="action">POST /api/action — VM steuern</option>
+            <option value="boot">POST /api/boot-menu — BIOS-/UEFI-Eingabe</option>
+          </select>
+          <p id="description"></p>
+          <div id="vm-field" hidden><label for="vm">VM-Name</label><input id="vm" list="vm-list" placeholder="VM-NAME" autocomplete="off"><datalist id="vm-list"></datalist><small id="vm-note"></small></div>
+          <div id="action-field" hidden><label for="action">Aktion als Vorlage</label><select id="action">
+            <option value="start">start — Starten</option><option value="shutdown">shutdown — Herunterfahren</option>
+            <option value="reboot">reboot — Neustarten</option><option value="suspend">suspend — Pausieren</option>
+            <option value="resume">resume — Fortsetzen</option><option value="reset">reset — Hart zurücksetzen</option>
+            <option value="destroy">destroy — Hart ausschalten</option>
+          </select></div>
+          <div id="boot-field" hidden><label for="enabled">Einstellung als Vorlage</label><select id="enabled"><option value="true">Aktivieren</option><option value="false">Deaktivieren</option></select></div>
+          <label for="request-url">URL</label><input id="request-url" readonly>
+          <div id="body-field" hidden><label for="request-body">JSON-Body · frei editierbar</label><textarea id="request-body" rows="7" spellcheck="false"></textarea><button id="reset-body" type="button">Vorlage wiederherstellen</button></div>
+          <p id="response-description" class="secondary"></p>
+          <button id="send" type="submit">Anfrage ausführen</button>
+        </form>
+        <details><summary>cURL-Beispiel</summary><pre id="curl"></pre><button id="copy-curl" type="button">Kopieren</button></details>
+      </section>
+      <section aria-labelledby="response-title">
+        <h2 id="response-title">Antwort</h2>
+        <p id="result-status" role="status" aria-live="polite">Noch keine Anfrage ausgeführt.</p>
+        <pre id="response" tabindex="0">Die Antwort erscheint hier.</pre>
+        <details><summary>Antwort-Header</summary><pre id="response-headers"></pre></details>
+      </section>
+    </div>
+    <section class="reference" aria-labelledby="reference-title">
+      <h2 id="reference-title">Vertrag & Verhalten</h2>
+      <dl>
+        <dt>VM-Auswahl</dt><dd>GET-Anfragen verwenden <code>?vm=NAME</code>, POST-Anfragen das JSON-Feld <code>vm</code>. Ohne GET-Parameter wird die konfigurierte Standard-VM verwendet. Namen in URLs müssen URL-kodiert werden.</dd>
+        <dt>VM-Aktionen</dt><dd><code>start</code>, <code>shutdown</code>, <code>reboot</code>, <code>suspend</code>, <code>resume</code>, <code>reset</code>, <code>destroy</code>. VM-Details liefern die aktuell erlaubten Aktionen. Für <code>reset</code> und <code>destroy</code> ist zusätzlich <code>"confirmed": true</code> erforderlich. Starten setzt einen vorhandenen gespeicherten RAM-Zustand fort. Shutdown und Reboot sind Anforderungen an den Gast.</dd>
+        <dt>BIOS-/UEFI-Eingabe</dt><dd><code>{"vm":"VM-NAME","enabled":true}</code> aktiviert den Firmware-Menühinweis mit 10 Sekunden Wartezeit; <code>false</code> deaktiviert ihn. Gilt dauerhaft ab dem nächsten Kaltstart. Das Menü öffnet je nach Firmware mit Esc/F12. Die bisherige Definition wird lokal gesichert. Unterstützt dauerhaft definierte x86-VMs; gespeicherte RAM-Zustände müssen zuerst fortgesetzt und regulär heruntergefahren werden.</dd>
+        <dt>JSON & Herkunft</dt><dd>POST benötigt <code>Content-Type: application/json</code> und einen <code>Origin</code>-Header, der exakt der aufgerufenen lokalen Adresse entspricht. Diese Seite setzt beides automatisch. Maximale Body-Größe: 4096 Bytes. Es gibt keine Anmeldung; der Dienst ist ausschließlich lokal erreichbar.</dd>
+        <dt>Antworten & Fehler</dt><dd>Erfolg: HTTP 200. Fehler: JSON mit <code>error</code>. HTTP 400 für ungültige Anfragen oder libvirt-Fehler, 403 für unzulässigen Host/Origin, 404 für unbekannte Pfade, 405 für nicht unterstützte Methoden, 413 für zu große Bodys, 415 für falschen Inhaltstyp. Ein erfolgreicher Aktionsaufruf garantiert bei Shutdown/Reboot noch keinen abgeschlossenen Zustandswechsel.</dd>
+        <dt>SPICE über WebSocket</dt><dd><code id="ws-url"></code> transportiert binäres SPICE, kein JSON. WebSocket-Subprotokoll: <code>binary</code>; Origin muss passen. Bild, Eingaben, Strg+Alt+Entf und Auflösungsanfragen laufen darin. <a id="open-console" href="/">Konsole zur ausgewählten VM öffnen</a>. Eine weitere Konsolenverbindung kann einen bestehenden Client trennen.</dd>
+        <dt>Lokale Oberfläche</dt><dd>Vollbild, Skalierung und Protokollanzeige laufen im Client. Servereinstellungen werden über <code>config.json</code> oder Umgebungsvariablen geändert.</dd>
+      </dl>
+    </section>
+  </main>
+</body>
+</html>

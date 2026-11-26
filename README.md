@@ -20,6 +20,8 @@ Unter **http://127.0.0.1:6080** eine VM auswählen oder `?vm=VM-NAME` an die URL
 
 `config.json` legt Standard-VM, libvirt-URI und Port fest. Alternativ: `LIBVIRT_DEFAULT_VM`, `LIBVIRT_URI`, `PORT`.
 
+Interaktive API-Dokumentation mit Anfrage-Editor und Live-Antworten: **http://127.0.0.1:6080/api**.
+
 Der Dienst ist nur lokal erreichbar und hat keine Anmeldung. Harte VM-Aktionen können ungespeicherte Daten verlieren. Die BIOS-/UEFI-Einstellung gilt ab dem nächsten Kaltstart und öffnet das Firmware-Menü nicht automatisch.
 
 ## Tests

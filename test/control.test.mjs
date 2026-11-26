@@ -97,6 +97,14 @@ test('control API rejects unsafe requests before calling libvirt', async t => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
+  for (const route of ['/api', '/api/']) {
+    const docs = await fetch(base + route);
+    assert.equal(docs.status, 200);
+    assert.match(docs.headers.get('content-type'), /text\/html/);
+    assert.match(await docs.text(), /API ausprobieren/);
+  }
+  for (const route of ['/api.js', '/api.css']) assert.equal((await fetch(base + route)).status, 200);
+  assert.equal(mutations.length, 0);
   const post = (route, body, headers = {}) => fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...headers }, body: JSON.stringify(body) });
   assert.equal((await post('/api/action', { vm: 'Test VM', action: 'start' }, { Origin: 'https://foreign.example' })).status, 403);
   assert.equal((await post('/api/action', { vm: 'Test VM' }, { 'Content-Type': 'text/plain' })).status, 415);
