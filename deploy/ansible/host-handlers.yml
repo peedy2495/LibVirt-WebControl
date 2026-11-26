@@ -1,0 +1,12 @@
+---
+- name: Restart LibVirt WebControl app
+  ansible.builtin.systemd_service:
+    name: "{{ lw_app_service }}"
+    scope: "{{ lw_app_service_scope | default('system') }}"
+    state: restarted
+  become: true
+  become_user: "{{ lw_app_user if lw_app_service_scope | default('system') == 'user' else 'root' }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[lw_app_user][1] }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.getent_passwd[lw_app_user][1] }}/bus"
+  when: lw_app_service is defined

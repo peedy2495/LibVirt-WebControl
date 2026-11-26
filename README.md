@@ -6,6 +6,7 @@ Lokale Weboberfläche zur Steuerung von libvirt-VMs mit SPICE-Konsole.
 - Bildschirm, Maus und Tastatur über SPICE, inklusive Vollbild
 - Gastauflösung automatisch anpassen; Skalierung als Fallback
 - BIOS-/UEFI-Eingabe beim Start aktivieren
+- Agent-Zugriff: Accessibility-Teilbäume nach Pfad/Tiefe sowie Screenshot-Klicks
 
 ## Start
 
@@ -21,6 +22,10 @@ Unter **http://127.0.0.1:6080** eine VM auswählen oder `?vm=VM-NAME` an die URL
 `config.json` legt Standard-VM, libvirt-URI und Port fest. Alternativ: `LIBVIRT_DEFAULT_VM`, `LIBVIRT_URI`, `PORT`.
 
 Interaktive API-Dokumentation mit Anfrage-Editor und Live-Antworten: **http://127.0.0.1:6080/api**.
+
+[Agent-Einrichtung und API-Beispiele](docs/agent-access.md): Linux-AT-SPI über einen HTTPS-Gastdienst; Screenshots und Pixelklicks über libvirt/QMP. SSH ist für den Betrieb nicht erforderlich.
+
+[Kopierbare Ansible-Tasks](docs/ansible.md) für Pakete, Gastdienst, TLS und Host-Anbindung.
 
 Der Dienst ist nur lokal erreichbar und hat keine Anmeldung. Harte VM-Aktionen können ungespeicherte Daten verlieren. Die BIOS-/UEFI-Einstellung gilt ab dem nächsten Kaltstart und öffnet das Firmware-Menü nicht automatisch.
 

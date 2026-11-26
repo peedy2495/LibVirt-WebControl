@@ -24,6 +24,11 @@
             <option value="console">GET /api/console — Konsolenzugang prüfen</option>
             <option value="action">POST /api/action — VM steuern</option>
             <option value="boot">POST /api/boot-menu — BIOS-/UEFI-Eingabe</option>
+            <option value="agent">GET /api/agent/capabilities — Agent-Funktionen</option>
+            <option value="tree">GET /api/agent/tree — Accessibility-Teilbaum</option>
+            <option value="screenshot">GET /api/agent/screenshot — Screenshot anfordern</option>
+            <option value="invoke">POST /api/agent/action — Accessibility-Aktion</option>
+            <option value="click">POST /api/agent/click — Screenshot-Klick</option>
           </select>
           <p id="description"></p>
           <div id="vm-field" hidden><label for="vm">VM-Name</label><input id="vm" list="vm-list" placeholder="VM-NAME" autocomplete="off"><datalist id="vm-list"></datalist><small id="vm-note"></small></div>
@@ -34,6 +39,22 @@
             <option value="destroy">destroy — Hart ausschalten</option>
           </select></div>
           <div id="boot-field" hidden><label for="enabled">Einstellung als Vorlage</label><select id="enabled"><option value="true">Aktivieren</option><option value="false">Deaktivieren</option></select></div>
+          <div id="tree-fields" hidden>
+            <label for="tree-path">Teilbaum-Pfad</label><input id="tree-path" value="/" placeholder="/0/1">
+            <label for="tree-id">Erwartete Objektkennung (optional)</label><input id="tree-id" placeholder="id aus der letzten Antwort">
+            <div class="query-fields">
+              <div><label for="tree-depth">Tiefe</label><input id="tree-depth" type="number" value="1" min="0" max="8"></div>
+              <div><label for="tree-offset">Kind-Offset</label><input id="tree-offset" type="number" value="0" min="0" max="100000"></div>
+              <div><label for="tree-limit">Kinder je Knoten</label><input id="tree-limit" type="number" value="20" min="1" max="100"></div>
+              <div><label for="tree-nodes">Max. Knoten</label><input id="tree-nodes" type="number" value="100" min="1" max="500"></div>
+            </div>
+          </div>
+          <div id="crop-fields" hidden><p>Optionaler Screenshot-Ausschnitt in Gastpixeln:</p><div class="query-fields">
+            <div><label for="crop-x">x</label><input id="crop-x" type="number" min="0" placeholder="0"></div>
+            <div><label for="crop-y">y</label><input id="crop-y" type="number" min="0" placeholder="0"></div>
+            <div><label for="crop-width">Breite</label><input id="crop-width" type="number" min="1" placeholder="Restliche Breite"></div>
+            <div><label for="crop-height">Höhe</label><input id="crop-height" type="number" min="1" placeholder="Restliche Höhe"></div>
+          </div></div>
           <label for="request-url">URL</label><input id="request-url" readonly>
           <div id="body-field" hidden><label for="request-body">JSON-Body · frei editierbar</label><textarea id="request-body" rows="7" spellcheck="false"></textarea><button id="reset-body" type="button">Vorlage wiederherstellen</button></div>
           <p id="response-description" class="secondary"></p>
@@ -45,6 +66,7 @@
         <h2 id="response-title">Antwort</h2>
         <p id="result-status" role="status" aria-live="polite">Noch keine Anfrage ausgeführt.</p>
         <pre id="response" tabindex="0">Die Antwort erscheint hier.</pre>
+        <div id="screenshot-preview" hidden><p id="screenshot-note"></p><img id="screenshot-image" alt="Screenshot der VM"><p id="screenshot-point"></p><button id="prepare-click" type="button" disabled>Klick-Anfrage vorbereiten</button></div>
         <details><summary>Antwort-Header</summary><pre id="response-headers"></pre></details>
       </section>
     </div>
@@ -57,6 +79,10 @@
         <dt>JSON & Herkunft</dt><dd>POST benötigt <code>Content-Type: application/json</code> und einen <code>Origin</code>-Header, der exakt der aufgerufenen lokalen Adresse entspricht. Diese Seite setzt beides automatisch. Maximale Body-Größe: 4096 Bytes. Es gibt keine Anmeldung; der Dienst ist ausschließlich lokal erreichbar.</dd>
         <dt>Antworten & Fehler</dt><dd>Erfolg: HTTP 200. Fehler: JSON mit <code>error</code>. HTTP 400 für ungültige Anfragen oder libvirt-Fehler, 403 für unzulässigen Host/Origin, 404 für unbekannte Pfade, 405 für nicht unterstützte Methoden, 413 für zu große Bodys, 415 für falschen Inhaltstyp. Ein erfolgreicher Aktionsaufruf garantiert bei Shutdown/Reboot noch keinen abgeschlossenen Zustandswechsel.</dd>
         <dt>SPICE über WebSocket</dt><dd><code id="ws-url"></code> transportiert binäres SPICE, kein JSON. WebSocket-Subprotokoll: <code>binary</code>; Origin muss passen. Bild, Eingaben, Strg+Alt+Entf und Auflösungsanfragen laufen darin. <a id="open-console" href="/">Konsole zur ausgewählten VM öffnen</a>. Eine weitere Konsolenverbindung kann einen bestehenden Client trennen.</dd>
+        <dt>Accessibility-Slices für Agenten</dt><dd><code>GET /api/agent/tree?vm=NAME&amp;path=/0/1&amp;depth=1&amp;offset=0&amp;limit=20&amp;maxNodes=100</code> liest live nur den angeforderten Teilbaum. Tiefe 0 liefert ausschließlich den Zielknoten. Pfade sind ursprüngliche Kindindizes, kein stabiler Bezeichner. <code>childCount</code>, <code>nextOffset</code> und <code>truncated</code> zeigen weitere Abfragemöglichkeiten. Ein optionales <code>nodeId</code> prüft die zuvor gelesene Objektkennung. Der Linux-Gastdienst benötigt AT-SPI und eine aktive Sitzung; die App spricht ihn ausschließlich über HTTPS an.</dd>
+        <dt>Accessibility-Aktionen</dt><dd><code>POST /api/agent/action</code> mit <code>{"vm":"VM-NAME","path":"/0/1","nodeId":"ID-AUS-DEM-TREE","action":"click"}</code> führt einen der im Knoten angegebenen Aktionsnamen aus. Veraltete Objektkennungen werden mit HTTP 409 abgewiesen. Diese Aktionen wirken direkt auf die Gastoberfläche.</dd>
+        <dt>Screenshot-Fallback</dt><dd><code>GET /api/agent/screenshot?vm=NAME</code> liefert Metadaten und eine <code>imageUrl</code> für das PNG. Optional begrenzen <code>x</code>, <code>y</code>, <code>width</code>, <code>height</code> den Ausschnitt. Bilder sind unverkleinerte Gastpixel von Bildschirm 0 und werden maximal 30 Sekunden im Speicher gehalten. <code>POST /api/agent/click</code> erwartet <code>{"vm":"VM-NAME","screenshotId":"ID","x":100,"y":100,"button":"left"}</code>. Koordinaten beziehen sich auf das gelieferte Bild, auch bei Ausschnitten. Ein Screenshot darf genau einen Klick autorisieren und dabei höchstens 10 Sekunden alt sein; Neustart oder Auflösungswechsel führen zu HTTP 409. Inhaltliche Änderungen innerhalb einer laufenden Oberfläche können weiterhin auftreten. Benötigt ein absolutes Eingabegerät (z. B. USB-Tablet); kein Gastdienst nötig. QEMU-Eingaben werden über libvirt/QMP gesendet.</dd>
+        <dt>Agent-Fehler</dt><dd>HTTP 409 bei veralteten Referenzen, 429 bei Überlastung, 502 bei ungültiger Gastantwort, 503 bei fehlendem Gastdienst oder fehlender grafischer Sitzung. Der Screenshot-Fallback steht unabhängig vom Accessibility-Dienst bereit. Einrichtung und Beispiele: <a href="/agent-guide">Agent-Anleitung</a>.</dd>
         <dt>Lokale Oberfläche</dt><dd>Vollbild, Skalierung und Protokollanzeige laufen im Client. Servereinstellungen werden über <code>config.json</code> oder Umgebungsvariablen geändert.</dd>
       </dl>
     </section>

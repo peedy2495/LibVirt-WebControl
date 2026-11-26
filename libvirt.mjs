@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, stat, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -66,6 +66,42 @@ export function createLibvirt(uri, run = execute, { backupDir = path.resolve('.r
     try { return await work(current); } finally { busy.delete(key); }
   }
   return {
+    async identity(name) {
+      const dom = await domain(name);
+      if (!dom.id) throw new Error('Die VM läuft nicht.');
+      return { name: dom.name, uuid: dom.uuid, instance: String(dom.id),
+        absolutePointer: array(dom.devices?.input).some(device => device.type === 'tablet') };
+    },
+    async capture(name) {
+      const before = await this.identity(name);
+      const temporary = await mkdtemp(path.join(tmpdir(), 'webcontrol-screen-'));
+      try {
+        const filename = path.join(temporary, 'screen.ppm');
+        await virsh('screenshot', '--domain', before.uuid, '--file', filename, '--screen', '0');
+        if ((await stat(filename)).size > 64 * 1024 * 1024) throw new Error('Screenshot zu groß.');
+        const buffer = await readFile(filename);
+        const after = await this.identity(name);
+        if (before.uuid !== after.uuid || before.instance !== after.instance) throw new Error('VM wurde während des Screenshots neu gestartet.');
+        return { identity: after, buffer };
+      } finally { await rm(temporary, { recursive: true, force: true }); }
+    },
+    async click(name, frame, x, y, button) {
+      const current = await this.identity(name);
+      if (current.uuid !== frame.identity.uuid || current.instance !== frame.identity.instance) throw new Error('VM wurde inzwischen neu gestartet.');
+      if (!current.absolutePointer) throw new Error('Koordinatenklicks benötigen ein absolutes Eingabegerät (z. B. USB-Tablet).');
+      if (await virsh('domstate', '--domain', current.uuid) !== 'running') throw new Error('Klicks benötigen eine laufende, nicht pausierte VM.');
+      const command = async events => {
+        const result = JSON.parse(await virsh('qemu-monitor-command', '--domain', current.uuid, '--cmd', JSON.stringify({ execute: 'input-send-event', arguments: { events } })));
+        if (result.error) throw new Error(result.error.desc || 'QEMU hat die Eingabe abgelehnt.');
+      };
+      await command([
+        { type: 'abs', data: { axis: 'x', value: Math.round(x * 32767 / Math.max(1, frame.screen.width - 1)) } },
+        { type: 'abs', data: { axis: 'y', value: Math.round(y * 32767 / Math.max(1, frame.screen.height - 1)) } },
+      ]);
+      try { await command([{ type: 'btn', data: { button, down: true } }]); }
+      finally { await command([{ type: 'btn', data: { button, down: false } }]); }
+      return { sent: true, x, y, button };
+    },
     details,
     async action(name, action, confirmed = false) {
       if (!vmActions.includes(action)) throw new Error('Unbekannte VM-Aktion.');

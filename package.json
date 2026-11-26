@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "fast-xml-parser": "5.12.1",
+    "pngjs": "7.0.0",
     "ws": "8.23.0"
   },
   "license": "MIT"

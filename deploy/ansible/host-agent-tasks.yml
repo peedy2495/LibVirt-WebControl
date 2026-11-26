@@ -1,0 +1,65 @@
+---
+# Included on the app host. No persistent controller-side credential files are created.
+- name: Validate guest mapping entry
+  ansible.builtin.assert:
+    that:
+      - lw_guest.id is match('^[A-Za-z0-9_-]+$')
+      - lw_guest.vm | length > 0
+      - lw_guest.guest in hostvars
+      - lw_guest.address | length > 0
+
+- name: Read guest token
+  ansible.builtin.slurp:
+    src: /etc/libvirt-webcontrol/agent.token
+  delegate_to: "{{ lw_guest.guest }}"
+  become: true
+  become_user: root
+  register: lw_transfer_token
+  no_log: true
+
+- name: Read public guest certificate
+  ansible.builtin.slurp:
+    src: /etc/libvirt-webcontrol/agent.crt
+  delegate_to: "{{ lw_guest.guest }}"
+  become: true
+  become_user: root
+  register: lw_transfer_ca
+  no_log: true
+
+- name: Create per-guest credential directory
+  ansible.builtin.file:
+    path: "{{ lw_app_dir }}/.runtime/agents/{{ lw_guest.id }}"
+    state: directory
+    owner: "{{ lw_app_user }}"
+    group: "{{ lw_app_group }}"
+    mode: '0700'
+
+- name: Store guest credentials on the app host
+  ansible.builtin.copy:
+    dest: "{{ lw_app_dir }}/.runtime/agents/{{ lw_guest.id }}/{{ item.name }}"
+    content: "{{ item.content | b64decode }}"
+    owner: "{{ lw_app_user }}"
+    group: "{{ lw_app_group }}"
+    mode: '0600'
+  loop:
+    - { name: agent.token, content: "{{ lw_transfer_token.content }}" }
+    - { name: agent.crt, content: "{{ lw_transfer_ca.content }}" }
+  no_log: true
+  diff: false
+
+- name: Add or update this VM without removing other mappings
+  ansible.builtin.set_fact:
+    lw_agent_mapping: >-
+      {{ lw_agent_mapping | combine({lw_guest.vm: {
+        'url': 'https://' ~ ('[' ~ lw_guest.address ~ ']' if ':' in lw_guest.address else lw_guest.address) ~ ':17890',
+        'tokenFile': '.runtime/agents/' ~ lw_guest.id ~ '/agent.token',
+        'caFile': '.runtime/agents/' ~ lw_guest.id ~ '/agent.crt'
+      }}) }}
+    cacheable: false
+
+- name: Discard transfer variables from host facts
+  ansible.builtin.set_fact:
+    lw_transfer_token: {}
+    lw_transfer_ca: {}
+    cacheable: false
+  no_log: true

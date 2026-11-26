@@ -28,4 +28,6 @@ summary { cursor: pointer; margin-top: 16px; }
 dt { font-weight: 650; margin-top: 16px; }
 dd { margin: 6px 0 0; color: #c4cfe0; }
 code { font-size: 14px; overflow-wrap: anywhere; }
+.query-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#screenshot-image { display: block; max-width: 100%; height: auto; cursor: crosshair; outline: 1px solid #49576b; }
 @media (max-width: 800px) { main { padding: 16px; } .workspace { grid-template-columns: minmax(0, 1fr); } section { padding: 16px; } }

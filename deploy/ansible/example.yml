@@ -1,0 +1,20 @@
+---
+- name: Set up accessibility service inside Linux VMs
+  hosts: accessibility_guests
+  become: true
+  gather_facts: true
+  vars:
+    lw_source_dir: "{{ playbook_dir }}/../.."
+  tasks:
+    - ansible.builtin.import_tasks: guest-tasks.yml
+  handlers:
+    - ansible.builtin.import_tasks: guest-handlers.yml
+
+- name: Configure the existing LibVirt WebControl checkout
+  hosts: webcontrol_hosts
+  become: true
+  gather_facts: true
+  tasks:
+    - ansible.builtin.import_tasks: host-tasks.yml
+  handlers:
+    - ansible.builtin.import_tasks: host-handlers.yml

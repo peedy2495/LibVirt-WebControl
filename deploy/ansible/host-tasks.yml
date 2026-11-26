@@ -1,0 +1,153 @@
+---
+# On the app/libvirt host, with become: true. The checkout and app user already exist.
+- name: Validate app host variables
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'Debian'
+      - lw_app_dir is match('^/')
+      - lw_app_user | length > 0
+      - lw_app_group | length > 0
+
+- name: Install host libvirt client
+  ansible.builtin.apt:
+    name: libvirt-clients
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Read existing app account
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ lw_app_user }}"
+
+- name: Require a deployed package lock
+  ansible.builtin.stat:
+    path: "{{ lw_app_dir }}/package-lock.json"
+    checksum_algorithm: sha256
+  register: lw_package_lock
+
+- name: Validate deployed checkout
+  ansible.builtin.assert:
+    that:
+      - lw_package_lock.stat.exists
+    fail_msg: Deploy the project checkout before importing the host tasks.
+
+- name: Verify existing Node.js installation is version 20 or newer
+  ansible.builtin.command:
+    argv:
+      - "{{ lw_node_bin | default('/usr/bin/node') }}"
+      - -e
+      - "if (Number(process.versions.node.split('.')[0]) < 20) process.exit(1)"
+  become_user: "{{ lw_app_user }}"
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Merge requested app configuration into the existing config
+  when: lw_app_config is defined
+  block:
+    - name: Read deployed app configuration
+      ansible.builtin.slurp:
+        src: "{{ lw_app_dir }}/config.json"
+      register: lw_existing_config
+      no_log: true
+
+    - name: Write merged app configuration
+      ansible.builtin.copy:
+        dest: "{{ lw_app_dir }}/config.json"
+        content: "{{ (lw_existing_config.content | b64decode | from_json) | combine(lw_app_config) | to_nice_json }}\n"
+        owner: "{{ lw_app_user }}"
+        group: "{{ lw_app_group }}"
+        mode: '0640'
+      notify: Restart LibVirt WebControl app
+      no_log: true
+      diff: false
+
+- name: Create private app runtime directory
+  ansible.builtin.file:
+    path: "{{ lw_app_dir }}/.runtime"
+    state: directory
+    owner: "{{ lw_app_user }}"
+    group: "{{ lw_app_group }}"
+    mode: '0700'
+
+- name: Check installed node modules
+  ansible.builtin.stat:
+    path: "{{ lw_app_dir }}/node_modules/.package-lock.json"
+  register: lw_node_modules
+
+- name: Check installed dependency marker
+  ansible.builtin.stat:
+    path: "{{ lw_app_dir }}/.runtime/npm-lock.sha256"
+  register: lw_npm_marker_stat
+
+- name: Read installed dependency marker
+  ansible.builtin.slurp:
+    src: "{{ lw_app_dir }}/.runtime/npm-lock.sha256"
+  register: lw_npm_marker
+  when: lw_npm_marker_stat.stat.exists
+
+- name: Install dependencies when the deployed lock file changes
+  when: >-
+    not ansible_check_mode and
+    (not lw_node_modules.stat.exists or
+     (lw_npm_marker.content | default('') | b64decode | trim) != lw_package_lock.stat.checksum)
+  block:
+    - name: Install locked npm packages as app user
+      ansible.builtin.command:
+        argv: ["{{ lw_npm_bin | default('/usr/bin/npm') }}", ci, --omit=dev, --ignore-scripts]
+        chdir: "{{ lw_app_dir }}"
+      become_user: "{{ lw_app_user }}"
+      register: lw_npm_install
+      notify: Restart LibVirt WebControl app
+
+    - name: Record installed lock checksum
+      ansible.builtin.copy:
+        content: "{{ lw_package_lock.stat.checksum }}\n"
+        dest: "{{ lw_app_dir }}/.runtime/npm-lock.sha256"
+        owner: "{{ lw_app_user }}"
+        group: "{{ lw_app_group }}"
+        mode: '0600'
+
+- name: Check existing guest mapping
+  ansible.builtin.stat:
+    path: "{{ lw_app_dir }}/.runtime/guest-agents.json"
+  register: lw_mapping_stat
+
+- name: Read existing guest mapping
+  ansible.builtin.slurp:
+    src: "{{ lw_app_dir }}/.runtime/guest-agents.json"
+  register: lw_mapping_file
+  when: lw_mapping_stat.stat.exists
+  no_log: true
+
+- name: Preserve existing guest mapping entries
+  ansible.builtin.set_fact:
+    lw_agent_mapping: "{{ (lw_mapping_file.content | b64decode | from_json) if lw_mapping_stat.stat.exists else {} }}"
+    cacheable: false
+  no_log: true
+
+- name: Transfer guest certificates and tokens
+  ansible.builtin.include_tasks: host-agent-tasks.yml
+  loop: "{{ lw_guest_links }}"
+  loop_control:
+    loop_var: lw_guest
+    label: "{{ lw_guest.vm }}"
+  when: not ansible_check_mode
+
+- name: Save merged guest mapping
+  ansible.builtin.copy:
+    dest: "{{ lw_app_dir }}/.runtime/guest-agents.json"
+    content: "{{ lw_agent_mapping | to_nice_json }}\n"
+    owner: "{{ lw_app_user }}"
+    group: "{{ lw_app_group }}"
+    mode: '0600'
+  when: not ansible_check_mode
+  no_log: true
+  diff: false
+
+- name: Verify libvirt access as app user
+  ansible.builtin.command:
+    argv: [virsh, --connect, "{{ lw_libvirt_uri | default('qemu:///system') }}", list, --name]
+  become_user: "{{ lw_app_user }}"
+  changed_when: false
+  when: not ansible_check_mode

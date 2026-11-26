@@ -5,14 +5,16 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { createLibvirt } from './libvirt.mjs';
+import { createAgentAccess } from './agent-access.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const json = (res, code, value) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(value));
 };
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 export function createServer(config, libvirt) {
+  const agents = createAgentAccess(config, libvirt, root);
   const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -24,7 +26,7 @@ export function createServer(config, libvirt) {
       if (req.method === 'POST') {
         if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'Ungültige Herkunft der Anfrage.' });
         if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, 415, { error: 'JSON erforderlich.' });
-        if (!['/api/action', '/api/boot-menu'].includes(url.pathname)) return json(res, 404, { error: 'Nicht gefunden.' });
+        if (!['/api/action', '/api/boot-menu', '/api/agent/action', '/api/agent/click'].includes(url.pathname)) return json(res, 404, { error: 'Nicht gefunden.' });
         let body = '';
         for await (const chunk of req) {
           body += chunk;
@@ -32,12 +34,43 @@ export function createServer(config, libvirt) {
         }
         const input = JSON.parse(body);
         if (!input || typeof input.vm !== 'string') return json(res, 400, { error: 'VM-Name erforderlich.' });
+        if (url.pathname === '/api/agent/action') return json(res, 200, await agents.invoke(input.vm, input));
+        if (url.pathname === '/api/agent/click') return json(res, 200, await agents.click(input.vm, input));
         const vm = url.pathname === '/api/action'
           ? await libvirt.action(input.vm, input.action, input.confirmed)
           : await libvirt.setBootMenu(input.vm, input.enabled);
         return json(res, 200, { vm });
       }
       if (req.method !== 'GET') return json(res, 405, { error: 'Methode nicht unterstützt.' });
+      const vm = url.searchParams.get('vm') || config.defaultVm;
+      if (url.pathname === '/api/agent/capabilities') return json(res, 200, await agents.capabilities(vm));
+      if (url.pathname === '/api/agent/tree') {
+        const query = {};
+        for (const key of ['path', 'nodeId', 'depth', 'offset', 'limit', 'maxNodes']) {
+          if (url.searchParams.has(key)) {
+            const value = url.searchParams.get(key);
+            query[key] = ['path', 'nodeId'].includes(key) ? value : (/^\d+$/.test(value) ? Number(value) : NaN);
+          }
+        }
+        return json(res, 200, await agents.tree(vm, query));
+      }
+      if (url.pathname === '/api/agent/screenshot') {
+        let region;
+        if (['x', 'y', 'width', 'height'].some(key => url.searchParams.has(key))) {
+          region = {};
+          for (const key of ['x', 'y', 'width', 'height']) if (url.searchParams.has(key)) {
+            const value = url.searchParams.get(key);
+            region[key] = /^\d+$/.test(value) ? Number(value) : NaN;
+          }
+        }
+        return json(res, 200, await agents.screenshot(vm, region));
+      }
+      const image = /^\/api\/agent\/screenshots\/([a-f0-9-]{36})\.png$/.exec(url.pathname);
+      if (image) {
+        const png = agents.image(image[1]);
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length });
+        return res.end(png);
+      }
       if (url.pathname === '/api/vm') return json(res, 200, { vm: await libvirt.details(url.searchParams.get('vm') || config.defaultVm) });
       if (url.pathname === '/api/vms') return json(res, 200, { defaultVm: config.defaultVm, vms: await libvirt.list() });
       if (url.pathname === '/api/console') {
@@ -52,6 +85,7 @@ export function createServer(config, libvirt) {
         const files = {
           '/': 'index.html', '/app.js': 'app.js', '/screen-fit.js': 'screen-fit.js', '/style.css': 'style.css',
           '/api': 'api.html', '/api/': 'api.html', '/api.js': 'api.js', '/api.css': 'api.css',
+          '/agent-guide': '../docs/agent-access.md',
         };
         if (!files[url.pathname]) return json(res, 404, { error: 'Nicht gefunden.' });
         filename = path.join(root, 'public', files[url.pathname]);
@@ -60,7 +94,7 @@ export function createServer(config, libvirt) {
       res.writeHead(200, { 'Content-Type': types[path.extname(filename)] || 'application/octet-stream' });
       res.end(content);
     } catch (error) {
-      json(res, error.code === 'ENOENT' ? 404 : 400, { error: error.message });
+      json(res, error.status || (error.code === 'ENOENT' ? 404 : 400), { error: error.message });
     }
   });
 

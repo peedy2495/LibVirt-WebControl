@@ -1,0 +1,33 @@
+---
+all:
+  vars:
+    ansible_ssh_common_args: '-o ControlMaster=auto -o ControlPersist=30m -o ServerAliveInterval=30'
+    ansible_ssh_use_tty: true
+  children:
+    accessibility_guests:
+      hosts:
+        desktop_vm:
+          ansible_host: 192.0.2.10
+          ansible_user: deploy
+          lw_agent_address: 192.0.2.10
+          lw_install_spice_vdagent: true
+    webcontrol_hosts:
+      hosts:
+        hypervisor:
+          ansible_host: 192.0.2.20
+          ansible_user: deploy
+          lw_app_dir: /opt/libvirt-webcontrol
+          lw_app_user: webcontrol
+          lw_app_group: webcontrol
+          lw_node_bin: /usr/bin/node
+          lw_npm_bin: /usr/bin/npm
+          lw_app_service: libvirt-webcontrol.service
+          lw_app_service_scope: system
+          lw_app_config:
+            libvirtUri: qemu:///system
+            port: 6080
+          lw_guest_links:
+            - id: desktop01
+              vm: VM-NAME-OR-UUID
+              guest: desktop_vm
+              address: 192.0.2.10
