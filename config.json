@@ -1,0 +1,5 @@
+{
+  "defaultVm": "",
+  "libvirtUri": "qemu:///system",
+  "port": 6080
+}

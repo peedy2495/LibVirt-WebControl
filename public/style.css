@@ -1,0 +1,64 @@
+:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #10151d; color: #e8edf5; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; background: #19212d; border-bottom: 1px solid #334155; }
+.brand { font-weight: 750; font-size: 21px; white-space: nowrap; }
+.brand span { color: #83b9ff; margin-left: 6px; font-weight: 400; }
+.vm-selection, .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.tools { margin-left: auto; }
+label { font-size: 14px; color: #b9c6d8; }
+button, select { font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid #49576b; border-radius: 6px; background: #253247; color: #f1f5fb; }
+button { cursor: pointer; }
+button:hover { background: #344965; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #8dc6ff; outline-offset: 3px; }
+header { flex-shrink: 0; }
+main { padding: 8px; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 8px; flex: 1; min-height: 0; }
+.console-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#connection-status { color: #a9c9f1; overflow-wrap: anywhere; }
+#connection-status[data-error="true"] { color: #ffadad; }
+#viewport { flex: 1; min-height: 0; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #05070b; border: 1px solid #334155; border-radius: 6px; }
+#spice-screen { position: relative; flex-shrink: 0; transform-origin: center; }
+#spice-screen canvas { display: block; }
+#viewport:fullscreen { border: none; border-radius: 0; max-height: none; height: 100vh; width: 100vw; }
+.hint { font-size: 14px; color: #a1b0c4; }
+details { color: #b9c6d8; font-size: 14px; }
+summary { cursor: pointer; }
+#message-div { max-height: 180px; overflow: auto; margin-top: 8px; font-family: monospace; overflow-wrap: anywhere; }
+.spice-message-error { color: #ffadad; }
+.vm-controls { padding: 16px; min-height: 0; overflow: auto; display: flex; flex-direction: column; border: 1px solid #334155; border-radius: 6px; background: #19212d; }
+.vm-controls > * { flex-shrink: 0; }
+.vm-selection { flex-direction: column; align-items: stretch; margin-bottom: 20px; }
+#vm { width: 100%; min-width: 0; }
+.usage-hint { padding-bottom: 16px; }
+.connection-log { margin-top: auto; padding-top: 16px; border-top: 1px solid #334155; }
+.control-heading, .actions, .boot-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.control-heading { margin-bottom: 14px; align-items: stretch; flex-direction: column; }
+.vm-controls .actions { flex-direction: column; align-items: stretch; }
+.vm-controls .danger-actions { width: 100%; }
+#vm-state { color: #b9c6d8; margin-right: auto; }
+.boot-settings { margin-top: 14px; }
+.boot-option { display: flex; align-items: center; gap: 8px; }
+.boot-settings label { font-size: 16px; }
+#boot-help { display: inline-flex; flex-shrink: 0; border-radius: 3px; }
+#boot-help:focus-visible { outline: 2px solid #8dc6ff; outline-offset: 3px; }
+.boot-tooltip { position: fixed; z-index: 1000; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; padding: 12px 16px; border: 1px solid #637a98; border-radius: 6px; background: #253247; color: #f1f5fb; font-size: 14px; box-shadow: 0 8px 24px #0008; }
+input[type="checkbox"] { flex-shrink: 0; width: 18px; height: 18px; accent-color: #83b9ff; }
+.danger-actions { padding: 8px 0; }
+.danger-actions .actions { margin-top: 10px; }
+button.danger { border-color: #b56969; color: #ffc4c4; }
+.vm-controls .hint { margin-bottom: 0; }
+#control-status { margin: 10px 0 0; color: #a9c9f1; }
+#control-status:empty { display: none; }
+#control-status[data-error="true"] { color: #ffadad; }
+@media (max-width: 800px) {
+  body { height: auto; min-height: 100dvh; overflow: auto; }
+  header { padding: 12px; gap: 12px; }
+  .vm-selection { min-width: 0; }
+  select { max-width: 100%; }
+  .tools { margin-left: 0; }
+  main { padding: 12px; grid-template-columns: minmax(0, 1fr); gap: 16px; flex: none; }
+  .vm-controls { overflow: visible; }
+  .console-panel { min-height: 65vh; }
+  #viewport { flex: none; height: 65vh; }
+}

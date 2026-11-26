@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LibVirt WebControl</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">LibVirt<span>WebControl</span></div>
+    <div class="tools">
+      <span id="connection-status" role="status" aria-live="polite">VMs werden geladen …</span>
+      <button id="disconnect" disabled>Trennen</button>
+      <button id="ctrlaltdel" disabled>Strg + Alt + Entf</button>
+      <button id="fullscreen">Vollbild</button>
+    </div>
+  </header>
+  <main>
+    <aside class="vm-controls" aria-label="VM-Steuerung">
+      <div class="vm-selection">
+        <label for="vm">Virtuelle Maschine</label>
+        <select id="vm" name="vm" required></select>
+      </div>
+      <div class="control-heading"><strong>VM-Steuerung</strong><span id="vm-state" role="status">Status wird geladen …</span><button id="refresh">Aktualisieren</button></div>
+      <div id="power-actions" class="actions">
+        <button data-action="start" disabled>Starten</button>
+        <button data-action="shutdown" disabled>Herunterfahren</button>
+        <button data-action="reboot" disabled>Neustarten</button>
+        <button data-action="suspend" disabled>Pausieren</button>
+        <button data-action="resume" disabled>Fortsetzen</button>
+        <details class="danger-actions"><summary>Erzwungene Aktionen</summary><div class="actions"><button data-action="reset" class="danger" disabled>Hart zurücksetzen</button><button data-action="destroy" class="danger" disabled>Hart ausschalten</button></div></details>
+      </div>
+      <div class="boot-settings">
+        <div class="boot-option">
+          <span id="boot-help" tabindex="0" aria-describedby="boot-info"><input type="checkbox" id="boot-menu" aria-describedby="boot-info" disabled></span>
+          <label for="boot-menu">BIOS-/UEFI Eingabe</label>
+        </div>
+        <button id="save-boot" disabled>Speichern</button>
+      </div>
+      <p id="control-status" role="status" aria-live="polite"></p>
+      <p class="hint usage-hint">Zum Aufwecken die Maus über den Bildschirm bewegen. Zum Bedienen in den Bildschirm klicken. Browser-Tastenkürzel bleiben teilweise beim Browser.</p>
+      <details class="connection-log"><summary>Verbindungsprotokoll</summary><div id="message-div" role="log"></div></details>
+    </aside>
+    <section class="console-panel" aria-label="VM-Anzeige">
+    <div id="viewport"><div id="spice-screen" aria-label="VM-Bildschirm"></div></div>
+    </section>
+  </main>
+  <div id="boot-info" class="boot-tooltip" role="tooltip" hidden>Die Einstellung gilt dauerhaft ab dem nächsten vollständigen Ausschalten und Starten. Das eigentliche Menü öffnet je nach Firmware mit Esc oder F12.</div>
+</body>
+</html>
