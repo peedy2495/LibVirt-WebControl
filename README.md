@@ -27,6 +27,8 @@ Interaktive API-Dokumentation mit Anfrage-Editor und Live-Antworten: **http://12
 
 [Kopierbare Ansible-Tasks](docs/ansible.md) für Pakete, Gastdienst, TLS und Host-Anbindung.
 
+[Optionaler Entwicklungstestnutzer](docs/development-user.md): nur per PXE-Flag `webview-user=1`, mit UID 990 und automatischer Anmeldung.
+
 Der Dienst ist nur lokal erreichbar und hat keine Anmeldung. Harte VM-Aktionen können ungespeicherte Daten verlieren. Die BIOS-/UEFI-Einstellung gilt ab dem nächsten Kaltstart und öffnet das Firmware-Menü nicht automatisch.
 
 ## Tests
