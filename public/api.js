@@ -9,6 +9,9 @@ const endpoints = {
   tree: { method: 'GET', path: '/api/agent/tree', description: 'Einen live gelesenen, begrenzten Accessibility-Teilbaum anfordern. Es wird kein vollständiger Tree vorgeladen oder gecacht.', response: 'Antwort: { vm, provider, session, path, depth, root, nodes, partial, capturedAt, cache }. Jeder Knoten enthält path, id, role, name, childCount und ggf. bounds, actions, children, nextOffset, truncated.' },
   screenshot: { method: 'GET', path: '/api/agent/screenshot', description: 'Screenshot von Bildschirm 0 anfordern. Die Antwort enthält einen PNG-Link; mit einem Klick auf das Vorschaubild können Koordinaten für einen API-Klick vorbereitet werden.', response: 'Antwort: { screenshotId, vm, width, height, screen, origin, imageUrl, coordinateSpace, capturedAt, expiresAt }. Ein tatsächlicher Klick benötigt eine eigene POST-Anfrage.' },
   invoke: { method: 'POST', path: '/api/agent/action', description: 'Accessibility-Aktion anhand des Pfades, der Objektkennung und eines vom Knoten angebotenen Aktionsnamens ausführen.', response: 'Antwort: { vm, invoked, path, nodeId, action }' },
+  focus: { method: 'POST', path: '/api/agent/focus', description: 'Ein sichtbares, aktiviertes Accessibility-Element fokussieren. path und nodeId aus einem frischen Teilbaum verwenden; der Knoten muss focus in operations anbieten.', response: 'Antwort: { vm, operation, focused, path, nodeId }' },
+  text: { method: 'POST', path: '/api/agent/text', description: 'Den Inhalt eines editierbaren Elements über AT-SPI ersetzen (höchstens 1024 UTF-8-Bytes). Der eingegebene Text wird nicht in der Antwort wiederholt. Dies kann auch ein Passwortfeld betreffen.', response: 'Antwort: { vm, operation, written, path, nodeId }' },
+  keys: { method: 'POST', path: '/api/agent/keys', description: 'Das Ziel fokussieren und 1–12 Tasteneingaben über AT-SPI senden (X11). Beispiel: Tab, Return, Shift+Tab oder Ctrl+Alt+Delete. Tastatursteuerung ist keine direkte Objektaktion.', response: 'Antwort: { vm, operation, sent, events, transport, path, nodeId }' },
   click: { method: 'POST', path: '/api/agent/click', description: 'Koordinatenbasiert klicken, auch auf nicht zugängliche Elemente. Frische screenshotId und Bildpixel verwenden. Dies löst einen echten Klick aus.', response: 'Antwort: { vm, screenshotId, sent, x, y, button }. x und y in der Antwort sind absolute Gastpixel.' },
 };
 let screenshot;
@@ -53,6 +56,9 @@ function updateRequest() {
   }
   if (key === 'boot') body.enabled = $('enabled').value === 'true';
   if (key === 'invoke') Object.assign(body, { path: '/0/1', nodeId: 'ID-AUS-DEM-TREE', action: 'click' });
+  if (['focus', 'text', 'keys'].includes(key)) Object.assign(body, { path: '/0/1', nodeId: 'ID-AUS-DEM-TREE' });
+  if (key === 'text') body.text = 'Beispieltext';
+  if (key === 'keys') body.keys = ['Tab'];
   if (key === 'click') Object.assign(body, { vm: screenshot?.vm || body.vm, screenshotId: screenshot?.screenshotId || 'SCREENSHOT-ID', x: point?.x || 0, y: point?.y || 0, button: 'left' });
   $('request-body').value = JSON.stringify(body, null, 2);
   $('request-url').value = requestUrl().href;

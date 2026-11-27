@@ -22,6 +22,27 @@ export function treeQuery(query) {
   }
   return result;
 }
+const keyNames = new Set(['Tab', 'Return', 'Escape', 'space', 'BackSpace', 'Delete', 'Home', 'End', 'Left', 'Up', 'Right', 'Down', 'Page_Up', 'Page_Down', ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`)]);
+export function interactionQuery(operation, input) {
+  if (!['focus', 'text', 'keys'].includes(operation)) throw new AgentError('Unbekannte Accessibility-Eingabe.');
+  const target = treeQuery({ path: input.path, nodeId: input.nodeId, depth: 0 });
+  if (!target.nodeId) throw new AgentError('Objektkennung aus einem frischen Teilbaum erforderlich.');
+  const result = { path: target.path, nodeId: target.nodeId };
+  if (operation === 'text') {
+    if (typeof input.text !== 'string' || Buffer.byteLength(input.text) > 1024 || input.text.includes('\0')) throw new AgentError('text muss eine Zeichenfolge mit höchstens 1024 UTF-8-Bytes ohne NUL sein.');
+    result.text = input.text;
+  }
+  if (operation === 'keys') {
+    if (!Array.isArray(input.keys) || input.keys.length < 1 || input.keys.length > 12) throw new AgentError('keys benötigt 1 bis 12 Tastennamen oder Tastenkombinationen.');
+    for (const key of input.keys) {
+      if (typeof key !== 'string' || key.length > 64) throw new AgentError('Ungültige Tastenkombination.');
+      const parts = key.split('+'), name = parts.pop();
+      if (!keyNames.has(name) || new Set(parts).size !== parts.length || parts.some(p => !['Ctrl', 'Alt', 'Shift', 'Super'].includes(p))) throw new AgentError('Nicht unterstützte Taste oder Modifikatortaste.');
+    }
+    result.keys = input.keys;
+  }
+  return result;
+}
 export function decodeScreen(buffer) {
   let width, height;
   if (buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
@@ -118,8 +139,14 @@ export function createAgentAccess(config, libvirt, root, { now = Date.now } = {}
     async invoke(vm, input) {
       const query = treeQuery({ path: input.path, nodeId: input.nodeId, depth: 0 });
       if (!query.nodeId || typeof input.action !== 'string' || !input.action || input.action.length > 128) throw new AgentError('Pfad, nodeId und Accessibility-Aktionsname sind erforderlich.');
-      if ((await guest(vm, 'health', {})).protocolVersion !== 2) throw new AgentError('Gastdienst für abgesicherte Accessibility-Aktionen auf die aktuelle Version aktualisieren.', 503);
+      if (!((await guest(vm, 'health', {})).protocolVersion >= 2)) throw new AgentError('Gastdienst für abgesicherte Accessibility-Aktionen auf die aktuelle Version aktualisieren.', 503);
       return { vm, ...await guest(vm, 'invoke', { path: query.path, nodeId: query.nodeId, action: input.action }) };
+    },
+    async interact(vm, operation, input) {
+      const query = interactionQuery(operation, input);
+      const health = await guest(vm, 'health', {});
+      if (!(health.protocolVersion >= 3) || !health.operations?.includes(operation)) throw new AgentError('Gastdienst unterstützt diese Accessibility-Eingabe nicht; Protokollversion 3 erforderlich.', 503);
+      return { vm, ...await guest(vm, operation, query) };
     },
     async screenshot(vm, region) {
       if (captures >= 2) throw new AgentError('Screenshot-Erstellung ausgelastet.', 429);

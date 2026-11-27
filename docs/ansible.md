@@ -8,6 +8,7 @@ Die Dateien unter [`deploy/ansible`](../deploy/ansible/) lassen sich in bestehen
 |---|---|
 | `guest-tasks.yml` | Gastpakete, AT-SPI-Helfer, Token, TLS, Bind-Adresse und systemd-Dienst |
 | `guest-handlers.yml` | Gastdienst bei Code-, Konfigurations- oder Zertifikatsänderungen neu starten |
+| `accessibility-tasks.yml` | Toolkit-Accessibility für Desktop und Debian/Ubuntu-GDM aktivieren; wird von `guest-tasks.yml` importiert |
 | `host-tasks.yml` | libvirt-Client, Node-Prüfung, npm-Abhängigkeiten und bestehende App-Konfiguration |
 | `host-agent-tasks.yml` | Token und Zertifikat aus einer Gast-VM an den App-Host übertragen |
 | `host-handlers.yml` | Optional den vorhandenen App-Dienst nach `npm ci` neu starten |
@@ -85,13 +86,17 @@ Bei geänderter `package-lock.json` oder fehlendem `node_modules` wird `npm ci -
 
 ## Erhaltene und verwaltete Konfiguration
 
-- Gastpakete: `python3`, `python3-gi`, `gir1.2-atspi-2.0`, `at-spi2-core`, `dbus-user-session`, `util-linux`, `openssl`; optional `spice-vdagent` für Auflösungsänderungen.
+- Gastpakete: `python3`, `python3-gi`, `gir1.2-atspi-2.0`, `at-spi2-core`, `dbus-user-session`, `dconf-cli`, `util-linux`, `openssl`; optional `spice-vdagent` für Auflösungsänderungen.
 - Gastdateien: `/usr/local/lib/libvirt-webcontrol/agent.py`, `/etc/systemd/system/libvirt-webcontrol-agent.service`, `/etc/libvirt-webcontrol/agent.env`, `agent.token`, `agent.key`, `agent.crt`.
 - Der Token wird **einmalig** kryptografisch zufällig erzeugt und danach erhalten. Es werden keine bestehenden Zugangsdaten unbemerkt rotiert.
 - Der TLS-Schlüssel bleibt erhalten. Das selbstsignierte Zertifikat wird bei fehlendem Zertifikat, neuem Schlüssel, geändertem IP-SAN, weniger als 30 Tagen Restlaufzeit oder expliziter Rotation erneuert.
 - Hostseitig werden Token und Zertifikat nach `.runtime/agents/<id>/` übertragen, mit Verzeichnisrechten 0700 und Dateirechten 0600. Private TLS-Schlüssel verlassen den Gast nicht. `no_log: true` und `diff: false` unterdrücken Credential-Ausgaben. Ansible verarbeitet die Werte im Controller-Speicher und ggf. in seinen geschützten temporären Dateien; die Snippets legen dort keine dauerhaften Credential-Dateien an.
 - `.runtime/guest-agents.json` wird zusammengeführt: angegebene VM-Einträge aktualisiert, andere bestehende Einträge erhalten. Entfernte Inventory-Einträge werden nicht automatisch aus der App-Konfiguration gelöscht. Die App liest die Zuordnung pro Anfrage, dafür ist kein Neustart nötig.
-- Accessibility in der Desktopumgebung, UI-Automation anderer Betriebssysteme, Firewall-Regeln und die virtuelle VM-Hardware werden nicht umgestellt. Der Gast muss AT-SPI veröffentlichen; Pixelklicks benötigen ein absolutes Eingabegerät wie ein USB-Tablet.
+- Toolkit-Accessibility wird standardmäßig als dconf-Vorgabe mit Sperre aktiviert. Das lädt Accessibility-Module, startet aber keinen Screenreader. In der Rolle steuert dies `webview_access_enable_toolkit_accessibility`, in den Snippets `lw_enable_toolkit_accessibility` (jeweils Standard `true`). `false` entfernt nur die vier von diesen Tasks verwalteten Vorgabe-/Sperrdateien; Benutzerpräferenzen und die Profilreferenz bleiben erhalten.
+- Desktop: `/etc/dconf/db/local.d/95-webview-access` samt Sperrdatei; ein bestehendes Benutzerprofil wird erhalten und um `system-db:local` ergänzt. Ein fehlendes Profil wird mit `user-db:user` angelegt. Bestehende grafische Sitzungen müssen für die neue Profilstruktur gegebenenfalls neu angemeldet werden.
+- Die kompilierte Datenbank `/etc/dconf/db/local` wird ausdrücklich auf `root:root`, Modus `0644` gesetzt. Das gilt sowohl für bestehende Dateien als auch nach jedem Compile-Handler: Unter einer gehärteten umask kann `dconf update` sonst eine für Desktopbenutzer unlesbare Datenbank erzeugen.
+- Debian/Ubuntu-GDM mit `/usr/share/gdm/generate-config`: eigene Vorgabe und Sperrdatei unter `/usr/share/gdm/dconf/`. Der Handler führt zusätzlich zu `dconf update` diesen Generator aus. Ein reines `dconf update` erzeugt GDMs Datenbank `/var/lib/gdm3/greeter-dconf-defaults` nicht. Die Tasks starten GDM nicht neu und melden keine Benutzer ab.
+- UI-Automation anderer Betriebssysteme, Firewall-Regeln und virtuelle VM-Hardware werden nicht umgestellt. Pixelklicks benötigen ein absolutes Eingabegerät wie ein USB-Tablet.
 
 SSH/Ansible werden nur für das Deployment benötigt. Im Betrieb nutzt die App HTTPS mit Bearer-Token und Zertifikatsprüfung bzw. libvirt/QMP für Screenshots und Klicks. Das Beispiel-Inventar hält SSH-ControlMaster-Verbindungen mit Keepalive während längerer Deployments offen.
 

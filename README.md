@@ -6,7 +6,7 @@ Lokale Weboberfläche zur Steuerung von libvirt-VMs mit SPICE-Konsole.
 - Bildschirm, Maus und Tastatur über SPICE, inklusive Vollbild
 - Gastauflösung automatisch anpassen; Skalierung als Fallback
 - BIOS-/UEFI-Eingabe beim Start aktivieren
-- Agent-Zugriff: Accessibility-Teilbäume nach Pfad/Tiefe sowie Screenshot-Klicks
+- Agent-Zugriff: Accessibility-Teilbäume, Objektaktionen, Fokus, Texteingabe und AT-SPI-Tastatur; Screenshot-Klicks als Fallback
 
 ## Start
 

@@ -18,6 +18,8 @@ Die angegebene IP muss die erreichbare Gastadresse sein. Der Dienst bindet HTTPS
 
 Der systemweite Dienst wählt bei jeder Anfrage die aktive lokale grafische Sitzung auf `seat0`. AT-SPI wird als deren Benutzer ausgeführt, nicht als root. Am Anmeldebildschirm kann das die Greeter-Sitzung sein. Andere Seats und zusätzliche virtuelle Bildschirme werden derzeit nicht unterstützt. Root ist für die Sitzungswahl und den Benutzerwechsel nötig. Der API-Zugriff gewährt Zugriff auf die aktive Gastoberfläche; Token nur autorisierten Clients geben.
 
+GDM kann einen privaten D-Bus statt `/run/user/UID/bus` verwenden. Der Dienst ermittelt dessen Adresse aus Prozessen derselben UID in der gewählten logind-Sitzung. Er übernimmt ausschließlich Bus- und Anzeigevariablen; andere Sitzungen und fremde Umgebungsvariablen bleiben ausgeschlossen. Für Sitzungen ohne eigenen Prozess-Scope gilt der normale Benutzerbus als Rückfall. Ein erreichbarer Tree garantiert noch keine bedienbaren Schaltflächen: Manche GNOME-Shell-Elemente liefern Namen und Zustände, aber keine Aktionen.
+
 Auf dem Host das öffentliche Zertifikat und den Token sicher nach `.runtime/` übertragen (Token nie in Logs oder Git ablegen). Beispiel `.runtime/guest-agents.json`:
 
 ```json
@@ -46,7 +48,7 @@ GET /api/agent/tree?vm=VM-NAME&path=/0/1&depth=2&offset=0&limit=10&maxNodes=60
 - `limit`: höchstens 1–100 Kinder je Knoten, Standard 20. Für weitere Seiten den entsprechenden Knoten als `path` und dessen `nextOffset` als `offset` verwenden.
 - `maxNodes`: maximal 1–500 Knoten pro Anfrage, Standard 100. Zusätzlich gilt ein Zeitbudget von etwa 3 Sekunden für die Traversierung; einzelne AT-SPI-Aufrufe und Sitzungsaufbau können darüber hinaus Zeit benötigen.
 
-Knoten enthalten kompakt `path`, `id`, `role`, `name`, `childCount`, Zustände und ggf. `bounds`, `actions`, `children`, `nextOffset` und `truncated`. Lange Namen werden gekürzt; vollständige Textinhalte und Passwortwerte werden nicht exportiert. Nicht erreichbare Kinder werden mit `unavailable` markiert. Es wird kein vollständiger Tree vorgeladen oder gespeichert.
+Knoten enthalten kompakt `path`, `id`, `role`, `name`, `childCount`, Zustände und ggf. `bounds`, `actions`, `operations`, `children`, `nextOffset` und `truncated`. `actions` sind native Objektaktionen. `operations` ergänzt `focus`, `text` und unter X11 `keys`, soweit die jeweiligen Schnittstellen vorliegen. Eine leere Aktionsliste bedeutet deshalb nicht, dass das Element unbedienbar ist. Lange Namen werden gekürzt; vollständige Textinhalte und Passwortwerte werden nicht exportiert. Nicht erreichbare Kinder werden mit `unavailable` markiert. Es wird kein vollständiger Tree vorgeladen oder gespeichert.
 
 Pfade sind nicht stabil: Fenster können verschwinden und Kinder verschoben werden. Beim Weiterlesen optional `nodeId=ID` mitgeben, kopiert aus `id` der vorherigen Antwort. HTTP 409 bedeutet: Elternknoten neu lesen. `id` berücksichtigt die Sitzung sowie die AT-SPI-Objektidentität. `capturedAt` ist Unixzeit in Millisekunden. Ein Tree ist keine atomare Momentaufnahme; Anwendungen können sich während der Traversierung ändern. `bounds` sind vom Gast gemeldete Desktopkoordinaten und können fehlen oder veraltet sein, besonders unter Wayland. Nicht ungeprüft als Screenshot-Koordinaten verwenden.
 
@@ -57,6 +59,24 @@ Pfade sind nicht stabil: Fenster können verschwinden und Kinder verschoben werd
 ```
 
 Als JSON mit `POST /api/agent/action` senden. `action` muss ein tatsächlich vom Knoten angebotener Name aus `actions` sein. Die Objektkennung ist obligatorisch und wird unmittelbar vor dem Aufruf geprüft. Es werden keine beliebigen Befehle im Gast ausgeführt.
+
+## Fokus, Text und Tastatur
+
+Gastprotokoll 3 ergänzt drei objektbezogene Endpunkte. `GET /api/agent/capabilities` zeigt die unterstützte Version und Operationen. Ältere Gastdienste liefern für diese Eingaben HTTP 503.
+
+```text
+POST /api/agent/focus  {"vm":"VM-NAME","path":"/0/1","nodeId":"ID"}
+POST /api/agent/text   {"vm":"VM-NAME","path":"/0/1","nodeId":"ID","text":"Beispiel"}
+POST /api/agent/keys   {"vm":"VM-NAME","path":"/0/1","nodeId":"ID","keys":["Shift+Tab","Return"]}
+```
+
+- `focus` nutzt `Atspi.Component.grab_focus`.
+- `text` ersetzt über `Atspi.EditableText.set_text_contents` den Inhalt eines editierbaren Feldes. Höchstens 1024 UTF-8-Bytes, kein NUL. Auch Passwortfelder sind beschreibbar; Antworten und Dienstprotokolle enthalten keine Eingabetexte. Der Playground zeigt den JSON-Entwurf und sein cURL-Beispiel weiterhin im Browser an: Geheimnisse dort nach Gebrauch entfernen.
+- `keys` fokussiert zunächst den Zielknoten und prüft dessen Identität und Fokus erneut. Anschließend werden 1–12 Tasteneingaben über `Atspi.generate_keyboard_event` gesendet. Erlaubt sind `Tab`, `Return`, `Escape`, `space`, `BackSpace`, `Delete`, `Home`, `End`, `Left`, `Up`, `Right`, `Down`, `Page_Up`, `Page_Down`, `F1`–`F12`, jeweils auch mit `Ctrl`, `Alt`, `Shift`, `Super`. Doppelte Modifikatoren werden abgewiesen; gesetzte Modifikatoren werden auch bei Fehlern wieder freigegeben. Tastatursynthese wird derzeit nur auf X11 angeboten.
+
+Alle drei Endpunkte benötigen eine frische `nodeId` und ein sichtbares, aktiviertes Ziel. Sie verwenden dieselbe HTTPS-Verbindung, Zertifikatsprüfung und Origin-Prüfung wie Objektaktionen. Es gibt keinen SSH-Laufzeitpfad. `sent: true` bestätigt die Übergabe an AT-SPI; der tatsächliche UI-Zustand muss anschließend erneut gelesen werden. Die Oberfläche kann sich auch während einer Tastenfolge ändern. Tastatursteuerung über Accessibility ist getrennt von einer direkten semantischen Objektaktion zu zählen.
+
+Für Agenten gilt die Reihenfolge: begrenzten Teilbaum lesen, passende native `actions` nutzen, andernfalls `operations` für Fokus/Text/AT-SPI-Tastatur prüfen und erst danach auf einen Screenshot-Klick zurückfallen. Nach jedem zustandsändernden Schritt den betroffenen Teilbaum erneut lesen. Statistiken trennen native Objektaktionen, Fokus/Text, AT-SPI-Tastatur, Pixelklicks und administrative Eingriffe; Leseabfragen zählen nicht als Bedienung.
 
 ## Screenshot und Pixelklick
 
@@ -79,7 +99,9 @@ Alle schreibenden App-Anfragen benötigen `Content-Type: application/json` und d
 
 ## Grenzen & Betrieb
 
-Der Linux-Accessibility-Dienst unterstützt derzeit Lesen und angebotene semantische Aktionen. Generische Texteingabe, Tastatur- und Scroll-APIs für Agenten sind noch nicht implementiert. Die interaktive SPICE-Konsole bietet weiterhin Tastatur und Maus.
+Der Linux-Accessibility-Dienst unterstützt Lesen, angebotene Objektaktionen, Fokus, editierbare Textfelder und unter X11 begrenzte Tastatursequenzen. Eine eigene Scroll-API ist nicht implementiert; Tastaturnavigation kann gegebenenfalls weiterhelfen. Die interaktive SPICE-Konsole bietet weiterhin Tastatur und Maus.
+
+Toolkit-Accessibility muss in Desktop und Greeter aktiviert sein. Die Ansible-Rolle bzw. die Task-Snippets verwalten dies ausdrücklich und kompilieren unter Debian/Ubuntu auch GDMs separate Datenbank. Der optionale Entwicklungsnutzer hat ein gesperrtes Passwort: Autologin funktioniert, ein manueller Passwort-Login oder das Entsperren sind damit kein gültiger Accessibility-Test ohne passende Anmeldeinformationen. Accessibility ersetzt die Authentifizierung nicht.
 
 ```sh
 systemctl status libvirt-webcontrol-agent

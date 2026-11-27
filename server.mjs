@@ -26,7 +26,7 @@ export function createServer(config, libvirt) {
       if (req.method === 'POST') {
         if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'Ungültige Herkunft der Anfrage.' });
         if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, 415, { error: 'JSON erforderlich.' });
-        if (!['/api/action', '/api/boot-menu', '/api/agent/action', '/api/agent/click'].includes(url.pathname)) return json(res, 404, { error: 'Nicht gefunden.' });
+        if (!['/api/action', '/api/boot-menu', '/api/agent/action', '/api/agent/click', '/api/agent/focus', '/api/agent/text', '/api/agent/keys'].includes(url.pathname)) return json(res, 404, { error: 'Nicht gefunden.' });
         let body = '';
         for await (const chunk of req) {
           body += chunk;
@@ -34,6 +34,7 @@ export function createServer(config, libvirt) {
         }
         const input = JSON.parse(body);
         if (!input || typeof input.vm !== 'string') return json(res, 400, { error: 'VM-Name erforderlich.' });
+        if (['/api/agent/focus', '/api/agent/text', '/api/agent/keys'].includes(url.pathname)) return json(res, 200, await agents.interact(input.vm, url.pathname.split('/').at(-1), input));
         if (url.pathname === '/api/agent/action') return json(res, 200, await agents.invoke(input.vm, input));
         if (url.pathname === '/api/agent/click') return json(res, 200, await agents.click(input.vm, input));
         const vm = url.pathname === '/api/action'

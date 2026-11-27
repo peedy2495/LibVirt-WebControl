@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
-import { createAgentAccess, decodeScreen, treeQuery } from '../agent-access.mjs';
+import { createAgentAccess, decodeScreen, treeQuery, interactionQuery } from '../agent-access.mjs';
+
+test('object input validates bounded text and complete key sequences before contacting a guest', () => {
+  const target = { path: '/0/2', nodeId: 'a'.repeat(24) };
+  assert.deepEqual(interactionQuery('text', { ...target, text: 'ä' }), { ...target, text: 'ä' });
+  assert.deepEqual(interactionQuery('keys', { ...target, keys: ['Shift+Tab', 'Return'] }).keys, ['Shift+Tab', 'Return']);
+  for (const text of [null, 'a\0b', 'ä'.repeat(513)]) assert.throws(() => interactionQuery('text', { ...target, text }));
+  for (const keys of [[], ['a'], ['Tab', 'invalid'], ['Ctrl+Ctrl+Tab'], ['Meta+Return'], Array(13).fill('Tab')]) assert.throws(() => interactionQuery('keys', { ...target, keys }));
+  assert.throws(() => interactionQuery('focus', { path: '/' }));
+});
 
 test('tree query rejects unbounded traversal and malformed paths', () => {
   assert.deepEqual(treeQuery({ path: '/0/2', depth: 0 }), { path: '/0/2', depth: 0, offset: 0, limit: 20, maxNodes: 100 });
