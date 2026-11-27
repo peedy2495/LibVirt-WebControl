@@ -1,5 +1,7 @@
 # Ansible-Task-Snippets
 
+Für Semaphore gibt es die eigenständige Rolle [ansible-webview-access](https://github.com/peedy2495/ansible-webview-access). Sie ist im Entwicklungs-Playbook `sem_desktops_ubuntu2204/desktop-software-all.yml` über den Tag `webview-access` regulär aktiviert. Für optionale Einbindung in anderen Playbooks kann zusätzlich `never` gesetzt werden. Die Rolle enthält den Gast-Helper selbst und benötigt keinen zusätzlichen Checkout dieses App-Repositories auf dem Controller.
+
 Die Dateien unter [`deploy/ansible`](../deploy/ansible/) lassen sich in bestehende Playbooks oder Rollen übernehmen. Sie verwenden ausschließlich `ansible.builtin` und zielen bei den Paketnamen auf Debian/Ubuntu mit systemd. Beispiel für ansible-core ab 2.15; Installation von Ansible selbst erfolgt auf dem Deployment-Controller.
 
 | Datei | Zweck |
